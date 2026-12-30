@@ -1,14 +1,17 @@
+import 'garment_fixtures.dart';
+
+import 'package:beandoche_osee_frontend/features/categories/category_api.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart';
 
 import 'dart:convert';
 
-import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:beandoche_osee_frontend/features/auth/auth_api.dart';
 import 'package:beandoche_osee_frontend/features/auth/auth_controller.dart';
 
-import 'auth_test.dart' show sessionJson;
+import 'auth_test.dart' show sessionJson, profileJson, utf8Response;
+import 'category_test.dart' show treeJson;
 
 import 'package:beandoche_osee_frontend/core/router/osee_app.dart';
 import 'package:beandoche_osee_frontend/features/clothes/screens/clothes_page.dart';
@@ -45,12 +48,26 @@ void main() {
       api: AuthApi(
         baseUrl: 'http://localhost:8080',
         client: MockClient(
-          (_) async => http.Response(jsonEncode(sessionJson()), 200),
+          (request) async => utf8Response(
+            jsonEncode(request.method == 'GET' ? profileJson() : sessionJson()),
+            200,
+          ),
         ),
       ),
     );
     await tester.runAsync(() => auth.loginWithGoogle('test-google-token'));
-    await tester.pumpWidget(OseeApp(initialStore: store, initialAuth: auth));
+    await tester.pumpWidget(
+      OseeApp(
+        initialStore: store,
+        initialAuth: auth,
+        garmentApi: emptyGarmentApi(),
+        categoryApi: CategoryApi(
+          client: MockClient(
+            (_) async => utf8Response(jsonEncode(treeJson()), 200),
+          ),
+        ),
+      ),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Before you buy,'), findsOneWidget);
@@ -58,7 +75,16 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(find.byType(ClothesPage), findsOneWidget);
-    expect(find.text('denim pants (black)'), findsOneWidget);
+    expect(find.text('등록된 상품이 없습니다.'), findsOneWidget);
+    expect(find.text('denim pants (black)'), findsNothing);
+    await tester.tap(find.text('상의'));
+    await tester.pumpAndSettle();
+    expect(find.text('긴소매 티셔츠'), findsOneWidget);
+    await tester.tap(find.text('긴소매 티셔츠'));
+    await tester.pumpAndSettle();
+    expect(find.text('선택한 카테고리에 등록된 상품이 없습니다.'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
     await tester.pumpWidget(const SizedBox.shrink());
     auth.dispose();
     store.dispose();
